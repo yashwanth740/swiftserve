@@ -1,0 +1,8 @@
+/* SwiftServe main stylesheet (wrapper) */
+/* Imports the detailed styles if present */
+@import url('style.css');
+
+/* Basic defaults to avoid unstyled content */
+body { background-color: #f8f9fa; }
+.navbar-brand i { margin-right: 6px; }
+.container { max-width: 1100px; }

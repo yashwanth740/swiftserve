@@ -1,0 +1,622 @@
+{% extends "base.html" %}
+
+{% block title %}Delivery Dashboard - SwiftServe{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h2 class="mb-4">
+            <i class="fas fa-motorcycle"></i> Delivery Dashboard
+        </h2>
+        
+        <!-- Status Toggle -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-6">
+                        <h5 class="mb-0">Delivery Status</h5>
+                        <p class="text-muted mb-0">Toggle your availability for delivery assignments</p>
+                    </div>
+                    <div class="col-md-6 text-md-end">
+                        <div class="form-check form-switch form-check-reverse">
+                            <input class="form-check-input" type="checkbox" id="deliveryStatus" 
+                                   {% if is_available %}checked{% endif %}>
+                            <label class="form-check-label" for="deliveryStatus">
+                                <span id="statusText" class="fw-bold {% if is_available %}text-success{% else %}text-danger{% endif %}">
+                                    {% if is_available %}Available for Deliveries{% else %}Offline{% endif %}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Stats Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card bg-info text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-clock fa-2x mb-2"></i>
+                        <h5>{{ orders|selectattr('status', 'equalto', 'ready_for_pickup')|list|length }}</h5>
+                        <p class="mb-0">Ready for Pickup</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-warning text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-motorcycle fa-2x mb-2"></i>
+                        <h5>{{ orders|selectattr('status', 'equalto', 'picked_up')|list|length }}</h5>
+                        <p class="mb-0">In Transit</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-success text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-check-circle fa-2x mb-2"></i>
+                        <h5>{{ orders|selectattr('status', 'equalto', 'delivered')|list|length }}</h5>
+                        <p class="mb-0">Delivered Today</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card bg-primary text-white">
+                    <div class="card-body text-center">
+                        <i class="fas fa-dollar-sign fa-2x mb-2"></i>
+                        <h5>${{ "%.2f"|format(earnings or 0) }}</h5>
+                        <p class="mb-0">Today's Earnings</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Available Orders -->
+        <div class="card mb-4">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-shopping-bag"></i> Available Orders for Pickup
+                </h5>
+            </div>
+            <div class="card-body">
+                {% set ready_orders = orders|selectattr('status', 'equalto', 'ready_for_pickup')|list %}
+                {% if ready_orders %}
+                    <div class="row">
+                        {% for order in ready_orders %}
+                            <div class="col-md-6 mb-3">
+                                <div class="card border-primary">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <h6 class="mb-0">Order #{{ order.id }}</h6>
+                                            <span class="badge bg-primary">${{ "%.2f"|format(order.total_amount if order.total_amount is not none else 0.00) }}</span>
+                                        </div>
+                                        <p class="mb-1">
+                                            <i class="fas fa-store"></i> 
+                                            <strong>{{ order.restaurant.name }}</strong>
+                                        </p>
+                                        <p class="mb-1">
+                                            <i class="fas fa-map-marker-alt"></i> 
+                                            {{ order.delivery_address }}
+                                        </p>
+                                        <p class="mb-2">
+                                            <i class="fas fa-clock"></i> 
+                                            Ready since: {{ order.timestamp.strftime('%H:%M') }}
+                                        </p>
+                                        <div class="d-grid">
+                                            <button class="btn btn-primary" onclick="acceptDelivery({{ order.id }})">
+                                                <i class="fas fa-check"></i> Accept Delivery
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-motorcycle fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No orders available</h5>
+                        <p class="text-muted">Orders ready for pickup will appear here.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- Current Delivery -->
+        {% set current_orders = orders|selectattr('status', 'in', ['picked_up', 'in_transit'])|list %}
+        {% if current_orders %}
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">
+                        <i class="fas fa-route"></i> Current Delivery
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% for order in current_orders %}
+                        <div class="border rounded p-3 mb-3">
+                            <div class="row align-items-center">
+                                <div class="col-md-6">
+                                    <h6 class="mb-1">Order #{{ order.id }}</h6>
+                                    <p class="mb-1">
+                                        <i class="fas fa-store"></i> 
+                                        <strong>{{ order.restaurant.name }}</strong>
+                                    </p>
+                                    <p class="mb-1">
+                                        <i class="fas fa-user"></i> 
+                                        {{ order.customer.name }}
+                                    </p>
+                                    <p class="mb-2">
+                                        <i class="fas fa-map-marker-alt"></i> 
+                                        {{ order.delivery_address }}
+                                    </p>
+                                    <span class="badge bg-warning">Status: {{ order.get_status_display() }}</span>
+                                </div>
+                                <div class="col-md-6 text-md-end">
+                                    <div class="mb-2">
+                                        <button class="btn btn-info btn-sm" onclick="viewOnMap({{ order.id }})">
+                                            <i class="fas fa-map"></i> View on Map
+                                        </button>
+                                    </div>
+                                    {% if order.status == 'picked_up' %}
+                                        <button class="btn btn-primary" onclick="startDelivery({{ order.id }})">
+                                            <i class="fas fa-play"></i> Start Delivery
+                                        </button>
+                                    {% elif order.status == 'in_transit' %}
+                                        <button class="btn btn-success" onclick="completeDelivery({{ order.id }})">
+                                            <i class="fas fa-check"></i> Mark as Delivered
+                                        </button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+        
+        <!-- Recent Deliveries -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-history"></i> Recent Deliveries
+                </h5>
+            </div>
+            <div class="card-body">
+                {% set recent_delivered = orders|selectattr('status', 'equalto', 'delivered')|list %}
+                {% if recent_delivered %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Order ID</th>
+                                    <th>Restaurant</th>
+                                    <th>Customer</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Time</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for order in recent_delivered|reverse %}
+                                    {% if loop.index <= 10 %}
+                                        <tr>
+                                            <td>#{{ order.id }}</td>
+                                            <td>{{ order.restaurant.name }}</td>
+                                            <td>{{ order.customer.name }}</td>
+                                            <td>${{ "%.2f"|format(order.total_amount) }}</td>
+                                            <td>
+                                                <span class="badge bg-success">Delivered</span>
+                                            </td>
+                                            <td>{{ order.timestamp.strftime('%H:%M') }}</td>
+                                        </tr>
+                                    {% endif %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-history fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No recent deliveries</h5>
+                        <p class="text-muted">Your completed deliveries will appear here.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Map Modal -->
+<div class="modal fade" id="mapModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="fas fa-map"></i> Delivery Route
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="deliveryMap" style="height: 400px; border-radius: 8px;"></div>
+                <div class="mt-3" id="deliveryInstructions">
+                    <h6>Delivery Instructions:</h6>
+                    <p id="instructionsText"></p>
+                    <div class="d-flex align-items-center gap-3 mt-2">
+                        <span class="badge bg-secondary" id="etaText">ETA: --</span>
+                        <span class="badge bg-secondary" id="distanceText">Distance: --</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" onclick="getDirections()">
+                    <i class="fas fa-directions"></i> Get Directions
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let socket;
+let deliveryMap;
+let currentOrderId;
+let agentMarker;
+let restaurantMarker;
+let customerMarker;
+let routeLine;
+let watchId;
+let currentTarget = 'restaurant';
+let arrivalEmitted = false;
+
+// Initialize Socket.IO connection
+    document.addEventListener('DOMContentLoaded', function() {
+        socket = io();
+
+        // Join a room for the delivery agent's own updates if needed
+        // socket.emit('join_delivery_agent_room', { agent_id: {{ agent.id }} });
+
+        // Periodically send location updates if available
+        if (navigator.geolocation) {
+            setInterval(() => {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    socket.emit('delivery_agent_location_update', {
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude
+                    });
+                }, function(error) {
+                    console.error('Error getting location:', error);
+                }, { maximumAge: 0, timeout: 5000 });
+            }, 10000); // Update every 10 seconds
+        }
+
+        // Toggle delivery status
+        document.getElementById('deliveryStatus').addEventListener('change', function() {
+            toggleDeliveryStatus(this.checked);
+        });
+
+        // Set initial status text on page load
+        const initialStatus = document.getElementById('deliveryStatus').checked;
+        const statusText = document.getElementById('statusText');
+        statusText.textContent = initialStatus ? 'Available for Deliveries' : 'Offline';
+        statusText.className = `fw-bold ${initialStatus ? 'text-success' : 'text-danger'}`;
+    });
+
+function toggleDeliveryStatus(status) {
+    const statusText = document.getElementById('statusText');
+    
+    fetch('/api/delivery/agent/toggle_status', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            is_available: status
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            statusText.textContent = status ? 'Available for Deliveries' : 'Offline';
+            statusText.className = `fw-bold ${status ? 'text-success' : 'text-danger'}`;
+            showToast(`Status updated to ${status ? 'available' : 'offline'}`, 'success');
+        } else {
+            showToast('Failed to update status', 'error');
+            document.getElementById('deliveryStatus').checked = !status;
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showToast('Error updating status', 'error');
+        document.getElementById('deliveryStatus').checked = !status;
+    });
+}
+
+function acceptDelivery(orderId) {
+    if (confirm('Are you sure you want to accept this delivery?')) {
+        fetch('/api/delivery/accept', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                order_id: orderId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showToast('Delivery accepted successfully!', 'success');
+                viewOnMap(orderId);
+            } else {
+                showToast('Failed to accept delivery', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showToast('Error accepting delivery', 'error');
+        });
+    }
+}
+
+function startDelivery(orderId) {
+    if (confirm('Are you sure you want to start this delivery?')) {
+        fetch('/api/delivery/start', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                order_id: orderId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showToast('Delivery started!', 'success');
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showToast('Failed to start delivery', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showToast('Error starting delivery', 'error');
+        });
+    }
+}
+
+function completeDelivery(orderId) {
+    if (confirm('Are you sure you want to mark this delivery as complete?')) {
+        fetch('/api/delivery/complete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                order_id: orderId
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showToast('Delivery completed successfully!', 'success');
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showToast('Failed to complete delivery', 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showToast('Error completing delivery', 'error');
+        });
+    }
+}
+
+function viewOnMap(orderId) {
+    currentOrderId = orderId;
+    
+    // Show map modal
+    const mapModal = new bootstrap.Modal(document.getElementById('mapModal'));
+    mapModal.show();
+    
+    // Initialize map after modal is shown
+    setTimeout(() => {
+        fetch(`/api/order/${orderId}`)
+            .then(r => r.json())
+            .then(details => {
+                initializeDeliveryMap(details);
+                socket.emit('join_order_room', { order_id: details.id });
+            })
+            .catch(() => {
+                showToast('Failed to load order details for map', 'error');
+            });
+    }, 500);
+}
+
+function initializeDeliveryMap(details) {
+    const restaurantLocation = [details.restaurant.latitude || 0, details.restaurant.longitude || 0];
+    const customerLocation = [details.customer.latitude || 0, details.customer.longitude || 0];
+    const center = (restaurantLocation[0] && restaurantLocation[1]) ? restaurantLocation : [12.9716, 77.5946];
+    deliveryMap = L.map('deliveryMap').setView(center, 13);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(deliveryMap);
+    
+    restaurantMarker = L.marker(restaurantLocation).addTo(deliveryMap).bindPopup(`<b>Restaurant</b><br>${details.restaurant.name}`);
+    customerMarker = L.marker(customerLocation).addTo(deliveryMap).bindPopup(`<b>Customer</b><br>${details.delivery_address || 'Delivery location'}`);
+    
+    const group = new L.featureGroup([restaurantMarker, customerMarker]);
+    deliveryMap.fitBounds(group.getBounds().pad(0.1));
+    
+    document.getElementById('instructionsText').textContent = 'Pickup from restaurant and deliver to customer location.';
+    
+    currentTarget = (details.status === 'ready_for_pickup' || details.status === 'accepted') ? 'restaurant' : 'customer';
+    if (navigator.geolocation) {
+        watchId = navigator.geolocation.watchPosition(function(position) {
+            const currentLocation = [position.coords.latitude, position.coords.longitude];
+            if (!agentMarker) {
+                agentMarker = L.marker(currentLocation).addTo(deliveryMap).bindPopup('<b>Your Location</b>');
+            } else {
+                agentMarker.setLatLng(currentLocation);
+            }
+            const targetLocation = currentTarget === 'restaurant' ? restaurantLocation : customerLocation;
+            updateRouteAndETA(currentLocation, targetLocation);
+            socket.emit('delivery_agent_location_update', { latitude: currentLocation[0], longitude: currentLocation[1] });
+            if (currentTarget === 'customer') {
+                maybeMarkArrived(currentOrderId, currentLocation, customerLocation);
+            }
+        }, function(error) {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 });
+    }
+
+    socket.on('order_status_update', function(data) {
+        if (data.order_id === details.id) {
+            if (data.status === 'picked_up' || data.status === 'in_transit') {
+                currentTarget = 'customer';
+                if (agentMarker) {
+                    const currentLocation = agentMarker.getLatLng();
+                    const targetLocation = customerLocation;
+                    updateRouteAndETA([currentLocation.lat, currentLocation.lng], targetLocation);
+                    maybeMarkArrived(currentOrderId, [currentLocation.lat, currentLocation.lng], customerLocation);
+                }
+            }
+        }
+    });
+}
+
+function updateRouteAndETA(from, to) {
+    const url = `https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`;
+    fetch(url)
+        .then(r => r.json())
+        .then(json => {
+            if (json && json.routes && json.routes.length) {
+                const route = json.routes[0];
+                const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+                if (routeLine) {
+                    routeLine.setLatLngs(coords);
+                } else {
+                    routeLine = L.polyline(coords, { color: 'blue', weight: 5, opacity: 0.8 }).addTo(deliveryMap);
+                }
+                document.getElementById('etaText').textContent = `ETA: ${Math.round(route.duration / 60)} min`;
+                document.getElementById('distanceText').textContent = `Distance: ${(route.distance / 1000).toFixed(1)} km`;
+                const bounds = L.latLngBounds(coords);
+                deliveryMap.fitBounds(bounds.pad(0.1));
+            }
+        })
+        .catch(() => {});
+}
+
+function distanceMeters(a, b) {
+    const toRad = d => d * Math.PI / 180;
+    const R = 6371000;
+    const dLat = toRad(b[0] - a[0]);
+    const dLon = toRad(b[1] - a[1]);
+    const lat1 = toRad(a[0]);
+    const lat2 = toRad(b[0]);
+    const sinDLat = Math.sin(dLat/2);
+    const sinDLon = Math.sin(dLon/2);
+    const h = sinDLat*sinDLat + Math.cos(lat1)*Math.cos(lat2)*sinDLon*sinDLon;
+    return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function maybeMarkArrived(orderId, currentLocation, customerLocation) {
+    if (arrivalEmitted) return;
+    const dist = distanceMeters(currentLocation, customerLocation);
+    if (dist <= 50) {
+        arrivalEmitted = true;
+        fetch('/api/delivery/arrived', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: orderId })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.success) {
+                showToast('Arrival notified to customer', 'success');
+            }
+        })
+        .catch(() => {});
+    }
+}
+
+function getDirections() {
+    if (!deliveryMap || !agentMarker) return;
+    const origin = agentMarker.getLatLng();
+    const destination = currentTarget === 'restaurant' ? restaurantMarker.getLatLng() : customerMarker.getLatLng();
+    const url = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${destination.lat},${destination.lng}&travelmode=driving`;
+    window.open(url, '_blank');
+}
+
+function showToast(message, type = 'info') {
+    const toastHTML = `
+        <div class="toast align-items-center text-white bg-${type === 'success' ? 'success' : type === 'error' ? 'danger' : 'info'} border-0" role="alert">
+            <div class="d-flex">
+                <div class="toast-body">
+                    ${message}
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    `;
+    
+    const toastContainer = document.createElement('div');
+    toastContainer.className = 'toast-container position-fixed top-0 end-0 p-3';
+    toastContainer.innerHTML = toastHTML;
+    document.body.appendChild(toastContainer);
+    
+    const toast = new bootstrap.Toast(toastContainer.querySelector('.toast'));
+    toast.show();
+    
+    setTimeout(() => {
+        document.body.removeChild(toastContainer);
+    }, 3000);
+}
+
+// Clean up map when modal is closed
+document.getElementById('mapModal').addEventListener('hidden.bs.modal', function () {
+    if (deliveryMap) {
+        deliveryMap.remove();
+        deliveryMap = null;
+    }
+    agentMarker = null;
+    restaurantMarker = null;
+    customerMarker = null;
+    routeLine = null;
+    if (watchId && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+});
+</script>
+
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+.card {
+    transition: transform 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+}
+
+.form-switch .form-check-input {
+    transform: scale(1.5);
+}
+
+.btn-group-sm .btn {
+    margin-right: 0.25rem;
+}
+
+#deliveryMap {
+    border: 2px solid #dee2e6;
+}
+</style>
+{% endblock %}

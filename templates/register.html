@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+
+{% block title %}Register - SwiftServe{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow">
+            <div class="card-body p-5">
+                <div class="text-center mb-4">
+                    <h2 class="fw-bold text-primary">
+                        <i class="fas fa-user-plus"></i> Register
+                    </h2>
+                    <p class="text-muted">Join SwiftServe today</p>
+                </div>
+                
+                <form method="POST" id="registerForm" action="{{ url_for('register') }}">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="name" class="form-label">Full Name</label>
+                            <input type="text" class="form-control" id="name" name="name" required>
+                        </div>
+                        
+                        <div class="col-md-6 mb-3">
+                            <label for="email" class="form-label">Email Address</label>
+                            <input type="email" class="form-control" id="email" name="email" required>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="password" class="form-label">Password</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control" id="password" name="password" required>
+                                <button class="btn btn-outline-secondary" type="button" id="togglePassword">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-6 mb-3">
+                            <label for="confirm_password" class="form-label">Confirm Password</label>
+                            <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="role" class="form-label">I want to register as:</label>
+                        <select class="form-select" id="role" name="role" required>
+                            <option value="">Choose your role...</option>
+                            <option value="customer" {% if request.args.get('role') == 'customer' %}selected{% endif %}>
+                                <i class="fas fa-shopping-cart"></i> Customer
+                            </option>
+                            <option value="restaurant" {% if request.args.get('role') == 'restaurant' %}selected{% endif %}>
+                                <i class="fas fa-utensils"></i> Restaurant Owner
+                            </option>
+                            <option value="delivery_agent" {% if request.args.get('role') == 'delivery_agent' %}selected{% endif %}>
+                                <i class="fas fa-motorcycle"></i> Delivery Agent
+                            </option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Location (Optional - improve nearby results)</label>
+                        <div id="registerMap" style="height: 300px; border-radius: 8px; border: 1px solid #dee2e6;"></div>
+                        <div class="mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="detectLocation">
+                                <i class="fas fa-crosshairs"></i> Use My Location
+                            </button>
+                        </div>
+                        <input type="hidden" id="latitude" name="latitude">
+                        <input type="hidden" id="longitude" name="longitude">
+                    </div>
+                    
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="terms" required>
+                        <label class="form-check-label" for="terms">
+                            I agree to the <a href="#" class="text-primary">Terms and Conditions</a>
+                        </label>
+                    </div>
+                    
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fas fa-user-plus"></i> Register
+                        </button>
+                    </div>
+                </form>
+                
+                <hr class="my-4">
+                
+                <div class="text-center">
+                    <p class="mb-0">Already have an account?</p>
+                    <a href="{{ url_for('login') }}" class="btn btn-outline-primary btn-sm">
+                        <i class="fas fa-sign-in-alt"></i> Login Here
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+document.getElementById('togglePassword').addEventListener('click', function() {
+    const passwordInput = document.getElementById('password');
+    const toggleIcon = this.querySelector('i');
+    
+    if (passwordInput.type === 'password') {
+        passwordInput.type = 'text';
+        toggleIcon.classList.remove('fa-eye');
+        toggleIcon.classList.add('fa-eye-slash');
+    } else {
+        passwordInput.type = 'password';
+        toggleIcon.classList.remove('fa-eye-slash');
+        toggleIcon.classList.add('fa-eye');
+    }
+});
+
+document.getElementById('registerForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const password = document.getElementById('password').value;
+    const confirmPassword = document.getElementById('confirm_password').value;
+    
+    if (password !== confirmPassword) {
+        alert('Passwords do not match!');
+        return;
+    }
+    
+    if (password.length < 6) {
+        alert('Password must be at least 6 characters long!');
+        return;
+    }
+    
+    const role = document.getElementById('role').value;
+    if (!role) {
+        alert('Please select a role!');
+        return;
+    }
+    
+    const submitBtn = this.querySelector('button[type="submit"]');
+    const originalText = submitBtn.innerHTML;
+    
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registering...';
+    submitBtn.disabled = true;
+    
+    // Submit form
+    this.submit();
+});
+
+let regMap;
+let regMarker;
+document.addEventListener('DOMContentLoaded', function() {
+    regMap = L.map('registerMap').setView([28.6139, 77.2090], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(regMap);
+    regMap.on('click', function(e) {
+        const { lat, lng } = e.latlng;
+        if (!regMarker) {
+            regMarker = L.marker([lat, lng]).addTo(regMap);
+        } else {
+            regMarker.setLatLng([lat, lng]);
+        }
+        document.getElementById('latitude').value = lat.toFixed(6);
+        document.getElementById('longitude').value = lng.toFixed(6);
+    });
+    document.getElementById('detectLocation').addEventListener('click', function() {
+        if (navigator.geolocation) {
+            this.disabled = true;
+            this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Detecting...';
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                regMap.setView([lat, lng], 14);
+                if (!regMarker) regMarker = L.marker([lat, lng]).addTo(regMap);
+                else regMarker.setLatLng([lat, lng]);
+                document.getElementById('latitude').value = lat.toFixed(6);
+                document.getElementById('longitude').value = lng.toFixed(6);
+                this.disabled = false;
+                this.innerHTML = '<i class="fas fa-crosshairs"></i> Use My Location';
+            }, () => {
+                this.disabled = false;
+                this.innerHTML = '<i class="fas fa-crosshairs"></i> Use My Location';
+            }, { timeout: 5000 });
+        }
+    });
+});
+</script>
+{% endblock %}
